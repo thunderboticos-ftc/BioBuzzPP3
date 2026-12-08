@@ -57,14 +57,14 @@ public class LauncherLQR {
         @Deprecated public double qRatioError = 0.0;
 
         // Independent LQI weights for MAIN.
-        public static double qMainSpeed = 4.0;
+        public static double qMainSpeed = 5.0;
         public static double qMainIntegral = 0.20;
-        public static double rMainPower = 0.8;
+        public static double rMainPower = 0.6;
 
         // Independent LQI weights for JUNIOR.
-        public static double qJuniorSpeed = 4.0;
+        public static double qJuniorSpeed = 5.0;
         public static double qJuniorIntegral = 0.20;
-        public static double rJuniorPower = 1.5;
+        public static double rJuniorPower = 1.2;
 
         // Integral limits (m/s * s).
         public static double maxIntegralMainError = 0.75;

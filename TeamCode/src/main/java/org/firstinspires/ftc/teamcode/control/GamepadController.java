@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.core.RobotConstants;
+import org.firstinspires.ftc.teamcode.hardware.ControlHub;
 import org.firstinspires.ftc.teamcode.subsystem.Cam;
 import org.firstinspires.ftc.teamcode.subsystem.Intake;
 import org.firstinspires.ftc.teamcode.subsystem.Launcher;
@@ -27,7 +28,7 @@ public class GamepadController {
     private final ElapsedTime launchFlowTimer;
 
     private static double timeBetweenGamePieces = 0.1;
-    private static double gamePiecesWaitTime = 0.5;
+    private static double gamePiecesWaitTime = 0.1;
 
 
     
@@ -64,7 +65,7 @@ public class GamepadController {
         new double[] {57.42, 54.68}
     };
 
-    private MovementState movementState = MovementState.ROBOT_RELATIVE;
+    public MovementState movementState = MovementState.ROBOT_RELATIVE;
 
     public GamepadController(Gamepad gamepad1, Gamepad gamepad2, Movement movement, Launcher launcher, Intake intake, Midtake midtake, Cam cam, LauncherLQR launcherLQR) {
         // Hardware map
@@ -146,8 +147,15 @@ public class GamepadController {
         }
 
         // If ARENA_RELATIVE and the stick is pressed, he automatically changes to hive lock
-        if(leftStick && movementState == MovementState.ARENA_RELATIVE) {
-            movementState = MovementState.HIVE_LOCK;
+
+        if(leftStick) {
+            if(movementState == MovementState.ARENA_RELATIVE) {
+                movementState = MovementState.HIVE_LOCK;
+            }
+        } else {
+            if(movementState == MovementState.HIVE_LOCK) {
+                movementState = MovementState.ARENA_RELATIVE;
+            }
         }
 
     }
@@ -161,6 +169,8 @@ public class GamepadController {
     }
 
     public void moveArenaRelative(double xField, double yField, double turn, double power, double heading) {
+
+        // heading = Math.toRadians(Math.toDegrees(heading) + 180);
 
         double xRobot = yField * Math.sin(heading) + xField * Math.cos(heading);
         double yRobot = yField * Math.cos(heading) - xField * Math.sin(heading);
@@ -181,15 +191,28 @@ public class GamepadController {
         double distX = currentHivePosition[0] - mapx.positionInches[0];
         double distY = currentHivePosition[1] - mapx.positionInches[1];
 
-        double targetHeading = Math.toDegrees(
-                Math.atan2(distX, distY)
-        ) + 90;
+        double targetHeading = ControlHub.normalizeAngle(
+                (-Math.toDegrees(
+                        Math.atan2(distX, distY)
+                )) + 90
+        );
+
+        double headingNormalized = ControlHub.normalizeAngle((
+                Math.toDegrees(
+                        heading
+                )
+        ));
+
+        targetHeading = Math.toRadians(targetHeading);
+        headingNormalized = Math.toRadians(headingNormalized);
+
+        // heading = Math.toRadians(Math.toDegrees(heading) + 180);
 
         double xRobot = yField * Math.sin(heading) + xField * Math.cos(heading);
         double yRobot = yField * Math.cos(heading) - xField * Math.sin(heading);
 
 
-        movement.moveHiveLock(new double[] { xRobot, yRobot }, power, heading, targetHeading);
+        movement.moveHiveLock(new double[] { xRobot, yRobot }, power, headingNormalized, targetHeading);
 
     }
 
@@ -239,10 +262,10 @@ public class GamepadController {
 
     public void flowerState() {
 
-        if(gamepad2.dpad_up) {
-            intake.upFlower();
-        } else if(gamepad2.dpad_down) {
+        if(gamepad2.dpad_down) {
             intake.downFlower();
+        } else {
+            intake.upFlower();
         }
 
     }
@@ -269,7 +292,7 @@ public class GamepadController {
 
     public void eject() {
 
-        isEjecting = gamepad2.y || gamepad1.x;
+        isEjecting = gamepad2.b || gamepad1.x;
 
         if(isAbsorbing || isLaunching)
             return;

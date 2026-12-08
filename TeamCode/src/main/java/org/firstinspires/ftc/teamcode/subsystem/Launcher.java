@@ -97,8 +97,8 @@ public class Launcher {
 
         // Launching constants
         this.gravity = 9.81;
-        this.objectiveHeight = 1;
-        this.launcherHeight = 0.4;
+        this.objectiveHeight = 1.5165;
+        this.launcherHeight = 0.34;
 
 
         // Launcher constants
@@ -166,7 +166,7 @@ public class Launcher {
             return new double[] {0, 0};
         }
 
-        double angle = 57;
+        double angle = 65;
         double angleRadians = Math.toRadians(angle);
         
         
@@ -186,7 +186,7 @@ public class Launcher {
 
         double launcherVelocity = (vBase * k) * 1.01715;
 
-        return new double[] {launcherVelocity, angle};
+        return new double[] {idealVelocity, angle};
     
     }
     

@@ -49,7 +49,7 @@ public class Intake {
 
     public void downFlower() {
 
-        flowerServo.setPosition(0.25);
+        flowerServo.setPosition(0.4);
 
     }
 

@@ -112,10 +112,10 @@ public class Movement {
         double y = vector[1];
 
         // Get the needed power for each motor using the direction vector
-        double leftFrontPower = (-y - x - turn) * power;
-        double rightFrontPower = (-y + x + turn) * power;
-        double leftBackPower = (-y + x - turn) * power;
-        double rightBackPower = (-y - x + turn) * power;
+        double leftFrontPower = (y + x + turn) * power;
+        double rightFrontPower = (y - x - turn) * power;
+        double leftBackPower = (y - x + turn) * power;
+        double rightBackPower = (y + x - turn) * power;
 
         // Normalize to be between -1 and 1
         double max = Math.max(1.0,
@@ -146,19 +146,18 @@ public class Movement {
         // turn -> -1 <> 1
 
         // PID values for the heading
-        double[] pidValuesTurn = PIDUpdate(heading, targetHeading, 0.02, 0.00025, lastErrorTurn, lastITurn);
+        double[] pidValuesTurn = PIDUpdate(heading, targetHeading, 0.8, 0.0012, lastErrorTurn, lastITurn);
         double correctionTurn = pidValuesTurn[0];
         lastErrorTurn = pidValuesTurn[1];
         lastITurn = pidValuesTurn[2];
 
-
-        double turn = correctionTurn;
+        double turn = -correctionTurn;
 
         // Get the needed power for each motor using the direction vector
-        double leftFrontPower = (-y - x - turn) * power;
-        double rightFrontPower = (-y + x + turn) * power;
-        double leftBackPower = (-y + x - turn) * power;
-        double rightBackPower = (-y - x + turn) * power;
+        double leftFrontPower = (y + x + turn) * power;
+        double rightFrontPower = (y - x - turn) * power;
+        double leftBackPower = (y - x + turn) * power;
+        double rightBackPower = (y + x - turn) * power;
 
         // Normalize to be between -1 and 1
         double max = Math.max(1.0,
@@ -474,7 +473,7 @@ public class Movement {
         // PID values for the y axis
         // P -> 1.3
         // D -> 0.7
-        pidValuesY = PIDUpdate(relativePos[1], posTargetLockIn[1], 1.3, 0.7, lastErrorYLockIn, lastIYLockIn);
+        pidValuesY = PIDUpdate(relativePos[1], posTargetLockIn[1], 1.7, 0.7, lastErrorYLockIn, lastIYLockIn);
         correctionY = pidValuesY[0];
         lastErrorYLockIn = pidValuesY[1];
         lastIYLockIn = pidValuesY[2];
@@ -483,7 +482,7 @@ public class Movement {
         // PID values for the X axis
         // P -> 1.5
         // D -> 0.1
-        pidValuesX = PIDUpdate(relativePos[0], posTargetLockIn[0], 1.5, 0.1, lastErrorXLockIn, lastIXLockIn);
+        pidValuesX = PIDUpdate(relativePos[0], posTargetLockIn[0], 2, 0.1, lastErrorXLockIn, lastIXLockIn);
         correctionX = pidValuesX[0];
         lastErrorXLockIn = pidValuesX[1];
         lastIXLockIn = pidValuesY[2];

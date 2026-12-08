@@ -10,9 +10,11 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.teamcode.core.RobotMemory;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.hardware.RobotHub;
 import org.firstinspires.ftc.teamcode.subsystem.LauncherLQR;
+import org.firstinspires.ftc.teamcode.subsystem.Mapx;
 
 import static com.pedropathing.api.Paths.line;
 
@@ -22,6 +24,8 @@ public class AutoTeste extends OpMode {
 
     private Follower follower;
     private RobotHub robotHub;
+    private RobotMemory robotMemory;
+    private Mapx mapx;
 
     private final PoseFactory p = PoseFactory.degrees();
 
@@ -285,8 +289,11 @@ public class AutoTeste extends OpMode {
         RobotHub.reset();
 
         robotHub = RobotHub.getInstance(hardwareMap);
+        robotMemory = RobotMemory.INSTANCE;
 
         follower = Constants.create(hardwareMap);
+
+        mapx = new Mapx(hardwareMap);
 
         follower.setPose(startPose);
 
@@ -317,6 +324,7 @@ public class AutoTeste extends OpMode {
                 startToLaunch(),
                 AutoState.TO_FIRST_LAUNCH
         );
+
     }
 
 
@@ -328,6 +336,8 @@ public class AutoTeste extends OpMode {
     public void loop() {
 
         follower.update();
+        robotMemory.autoFinalPose = follower.pose();
+        mapx.update();
 
         // Always update the controller.
         // When disabled, it commands zero motor power.
