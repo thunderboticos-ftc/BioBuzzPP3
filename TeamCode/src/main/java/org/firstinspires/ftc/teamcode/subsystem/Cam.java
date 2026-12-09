@@ -17,6 +17,7 @@ public class Cam {
     private ElapsedTime timerPIDUpdate;
     private double lastError;
     private double lastI;
+    private double lastDistance;
 
 
     // Filter Variables
@@ -25,7 +26,7 @@ public class Cam {
     double valueFiltered;
     double lastFilter;
     ElapsedTime filterTimer;
-    double tau;
+    public double tau;
 
 
 
@@ -65,6 +66,7 @@ public class Cam {
 
         this.cam = cam;
         this.launcherDistanceFromCam = 30;
+        this.lastDistance = 13;
         cam.pipelineSwitch(0);
 
         cam.start();
@@ -154,7 +156,7 @@ public class Cam {
 
         return new double[] {correction, error, integral};
     }
-    public void fixLimelight(Telemetry telemetry) {
+    public void fixLimelight() {
 
         double dt = timerLL.seconds();
         timerLL.reset();
@@ -186,10 +188,6 @@ public class Cam {
 
             camWrapper.setPosition(lastLLPosition);
 
-            telemetry.addData("LL State", "SEARCHING");
-            telemetry.addData("LL Position", lastLLPosition);
-            telemetry.addData("LL Direction", searchDirection);
-
             return;
         }
 
@@ -220,19 +218,14 @@ public class Cam {
 
         camWrapper.setPosition(lastLLPosition);
 
-        telemetry.addData("LL State", "TRACKING");
-        telemetry.addData("LL TY", ty);
-        telemetry.addData("LL Error", error);
-        telemetry.addData("LL Position", lastLLPosition);
-        telemetry.addData("LL Correction", correction);
     }
     public double getAprilTagDistance() {
         double ta = getAprilTagResults()[2];
         double distanceCalibrator = 68.01;
         
         // Confirm if the april tag is in the camera FOV
-        if(ta == -1)
-            return -1;
+        if(ta == -100 || !Double.isFinite(ta))
+            return 0;
         
         // Get the distance by using april tag area on the screen and the calibrator
         // d = k * (1 / sqrt(ta))
@@ -243,17 +236,25 @@ public class Cam {
     }
 
     public double getTargetDistance() {
-        double directDistance = getAprilTagDistance();
+        double directDistance = valueFiltered;
 
-        if (directDistance < 0) {
-            return -1;
+        if (directDistance <= 0) {
+            return lastDistance;
         }
 
         // 300 is the max angle of camera, this can transform the normalized position in real angle
         double angle = 300 * (0.92 - camWrapper.getPosition());
 
+
         // Return the horizontal distance based in diagonal distance
-        return Math.cos(Math.toRadians(angle)) * directDistance;
+        double distance = (Math.cos(Math.toRadians(angle)) * directDistance - 15) / 100;
+
+        if(Double.isNaN(distance))
+            return lastDistance;
+
+        lastDistance = distance;
+
+        return distance;
     }
 
     public double[] getAprilTagResults() {

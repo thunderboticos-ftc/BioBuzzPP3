@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.Const;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.teamcode.core.RobotConstants;
 import org.firstinspires.ftc.teamcode.hardware.RobotHub;
 import org.firstinspires.ftc.teamcode.core.RobotMemory;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -153,28 +154,19 @@ public class Mapx {
                 +correctionAngle + vxRobot - vyRobot);
     }
 
-    public double getGoalDistance(int side) {
-        // BLUE -> 0
-        // RED -> 1
+    public double getHiveDistance() {
 
-        double[] goalPositionInches;
-        double[] goalPositionMeters;
+        double[] currentHivePosition;
 
-        if(side == 0) {
-            goalPositionInches = new double[]{6, 136};
-        } else if (side == 1) {
-            goalPositionInches = new double[]{138, 136};
+
+        if(positionInches[1] > 70) {
+            currentHivePosition = RobotConstants.hivePositions[0];
         } else {
-            goalPositionInches = new double[]{0, 0};
+            currentHivePosition = RobotConstants.hivePositions[1];
         }
 
-        goalPositionMeters = new double[] {goalPositionInches[0] / 39.37, goalPositionInches[1] / 39.37};
-
-        double xRobotMeters = positionMeters[0];
-        double yRobotMeters = positionMeters[1];
-
-        double deltaX = Math.abs(goalPositionMeters[0] - xRobotMeters);
-        double deltaY = Math.abs(goalPositionMeters[1] - yRobotMeters);
+        double deltaX = Math.abs(currentHivePosition[0] / 39.37 - positionMeters[0]);
+        double deltaY = Math.abs(currentHivePosition[1] / 39.37 - positionMeters[1]);
 
         double distance = Math.sqrt(Math.pow(deltaX, 2) + Math.pow(deltaY, 2));
 

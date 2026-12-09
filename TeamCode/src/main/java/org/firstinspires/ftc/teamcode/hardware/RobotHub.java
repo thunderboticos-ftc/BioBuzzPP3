@@ -7,6 +7,7 @@ import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.subsystem.Cam;
@@ -56,6 +57,9 @@ public class RobotHub {
     public static Launcher launcher;
     public static LauncherLQR launcherLQR;
 
+    public static VoltageSensor voltageSensor;
+
+
     // Constants
     private final double X_POD_OFFSET_MM, Y_POD_OFFSET_MM;
 
@@ -99,13 +103,15 @@ public class RobotHub {
         turretServo = hardwareMap.get(Servo.class, "turretServo");
         flowerServo = hardwareMap.get(Servo.class, "flowerServo");
 
+        voltageSensor = hardwareMap.get(VoltageSensor.class, "Control Hub");
+
         // Initializing util classes
         limelightCam = new Cam(limelight, camWrapperServo);
         controlHub = new ControlHub(imu);
         
         odometry = new Odometry(pinpoint);
         movement = new Movement(motorLeftFront, motorRightFront, motorLeftBack, motorRightBack, odometry, controlHub, pinpoint);
-        launcher = new Launcher(launcherMotor, launcherJuniorMotor);
+        launcher = new Launcher(launcherMotor, launcherJuniorMotor, RobotHub.voltageSensor);
         intake = new Intake(intakeMotor, flowerServo);
         midtake = new Midtake(midtakeMotor);
 

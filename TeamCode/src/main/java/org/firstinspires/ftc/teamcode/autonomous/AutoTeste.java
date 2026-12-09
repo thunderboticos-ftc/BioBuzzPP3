@@ -1,4 +1,3 @@
-
 package org.firstinspires.ftc.teamcode.autonomous;
 
 import com.pedropathing.api.PoseFactory;
@@ -39,21 +38,15 @@ public class AutoTeste extends OpMode {
     private final Pose launchPose =
             p.of(59.54, 129.35, -90);
 
-    private final Pose flowerStart =
-            p.of(46.78, 116.91, 90);
-
-    private final Pose flowerEnd =
-            p.of(46.78, 121.97, 90);
-
     private final Pose basePose =
-            p.of(7.83, 116.49, 180);
+            p.of(59.5, 72, 180);
 
 
     // =========================================
     // SHOOTER CONFIGURATION
     // =========================================
 
-    private static final double SHOOTER_VELOCITY = 14.2;
+    private static final double SHOOTER_VELOCITY = 13.0;
 
     private static final double FILTER_TAU = 0.5;
 
@@ -62,15 +55,21 @@ public class AutoTeste extends OpMode {
 
     private static final int PIECES_PER_LAUNCH = 4;
 
-    private static final double SPINUP_TIMEOUT = 4.0;
+    private static final double SPINUP_TIMEOUT = 8.0;
+    private static final double SPEED_TOLERANCE = 0.65;
+    private static final double READY_HOLD_TIME = 0.10;
 
-    private static final double SPEED_TOLERANCE = 0.35;
+    // FTC autonomous: 30 s. Saída para a base aos 22 s,
+    // estimando aproximadamente 3 s de deslocamento.
+    private static final double AUTO_START_DELAY = 7.5;
+    private static final double BASE_DEPARTURE_TIME = 1.0;
 
 
     // =========================================
     // TIMERS
     // =========================================
 
+    private final ElapsedTime autoTimer = new ElapsedTime();
     private final ElapsedTime phaseTimer = new ElapsedTime();
     private final ElapsedTime feedTimer = new ElapsedTime();
     private final ElapsedTime readyTimer = new ElapsedTime();
@@ -83,22 +82,12 @@ public class AutoTeste extends OpMode {
     // =========================================
 
     private enum AutoState {
-
+        WAIT_START,
         TO_FIRST_LAUNCH,
-
         SPINUP_FIRST,
         FEED_FIRST,
-
-        TO_FLOWER_START,
-        COLLECT_FLOWER,
-
-        TO_SECOND_LAUNCH,
-
-        SPINUP_SECOND,
-        FEED_SECOND,
-
+        WAIT_BASE_DEPARTURE,
         TO_BASE,
-
         FINISHED,
         ERROR
     }
@@ -113,21 +102,6 @@ public class AutoTeste extends OpMode {
     private Path startToLaunch() {
         return line(startPose, launchPose)
                 .linear(startPose, launchPose);
-    }
-
-    private Path launchToFlower() {
-        return line(launchPose, flowerStart)
-                .linear(launchPose, flowerStart);
-    }
-
-    private Path collectFlower() {
-        return line(flowerStart, flowerEnd)
-                .linear(flowerStart, flowerEnd);
-    }
-
-    private Path flowerToLaunch() {
-        return line(flowerEnd, launchPose)
-                .linear(flowerEnd, launchPose);
     }
 
     private Path launchToBase() {
@@ -210,7 +184,7 @@ public class AutoTeste extends OpMode {
                 readyTiming = true;
             }
 
-            return readyTimer.seconds() >= 0.2;
+            return readyTimer.seconds() >= READY_HOLD_TIME;
 
         } else {
 
@@ -302,10 +276,12 @@ public class AutoTeste extends OpMode {
         disableShooter();
 
         stopFeeding();
+        RobotHub.intake.upFlower();
 
         telemetry.addLine("FLOWER LAUNCH AUTO");
         telemetry.addLine("Pedro Pathing 3");
         telemetry.addData("Target Shooter", SHOOTER_VELOCITY);
+        telemetry.addData("First launch delay", AUTO_START_DELAY);
         telemetry.addData("Pieces per launch", PIECES_PER_LAUNCH);
         telemetry.addLine("Ready to start");
 
@@ -319,12 +295,9 @@ public class AutoTeste extends OpMode {
 
     @Override
     public void start() {
-
-        startPath(
-                startToLaunch(),
-                AutoState.TO_FIRST_LAUNCH
-        );
-
+        autoTimer.reset();
+        phaseTimer.reset();
+        state = AutoState.WAIT_START;
     }
 
 
@@ -339,284 +312,93 @@ public class AutoTeste extends OpMode {
         robotMemory.autoFinalPose = follower.pose();
         mapx.update();
 
-        // Always update the controller.
-        // When disabled, it commands zero motor power.
-        LauncherLQR.State shooterState =
-                updateShooter();
+        LauncherLQR.State shooterState = updateShooter();
 
         switch (state) {
 
-            // ---------------------------------
-            // FIRST LAUNCH POSITION
-            // ---------------------------------
+            case WAIT_START:
+                if (autoTimer.seconds() >= AUTO_START_DELAY) {
+                    startPath(startToLaunch(), AutoState.TO_FIRST_LAUNCH);
+                }
+                break;
 
             case TO_FIRST_LAUNCH:
-
                 if (!follower.following()) {
-
                     enableShooter();
-
                     phaseTimer.reset();
-
                     state = AutoState.SPINUP_FIRST;
                 }
-
                 break;
-
-
-            // ---------------------------------
-            // FIRST SHOOTER SPINUP
-            // ---------------------------------
 
             case SPINUP_FIRST:
-
                 if (shooterReady(shooterState)) {
-
                     startFeeding();
-
                     state = AutoState.FEED_FIRST;
-
                 } else if (phaseTimer.seconds() >= SPINUP_TIMEOUT) {
-
-                    state = AutoState.ERROR;
+                    // Fallback: inicia a alimentação após o timeout,
+                    // mantendo o LQI ligado durante o lançamento.
+                    startFeeding();
+                    state = AutoState.FEED_FIRST;
                 }
-
                 break;
-
-
-            // ---------------------------------
-            // FIRST FEED
-            // ---------------------------------
 
             case FEED_FIRST:
-
                 feedGamePieces();
-
                 if (phaseTimer.seconds() >= totalFeedTime()) {
-
                     stopFeeding();
                     disableShooter();
-
-                    startPath(
-                            launchToFlower(),
-                            AutoState.TO_FLOWER_START
-                    );
+                    state = AutoState.WAIT_BASE_DEPARTURE;
                 }
-
                 break;
 
-
-            // ---------------------------------
-            // GO TO FLOWER START
-            // ---------------------------------
-
-            case TO_FLOWER_START:
-
-                if (!follower.following()) {
-
-                    // Start collecting
-                    RobotHub.intake.runIntake(true);
-                    RobotHub.midtake.runMidtake(-0.3);
-
-                    startPath(
-                            collectFlower(),
-                            AutoState.COLLECT_FLOWER
-                    );
+            case WAIT_BASE_DEPARTURE:
+                // Aguarda no ponto de lançamento até o horário de saída.
+                if (autoTimer.seconds() >= BASE_DEPARTURE_TIME) {
+                    startPath(launchToBase(), AutoState.TO_BASE);
                 }
-
                 break;
-
-
-            // ---------------------------------
-            // COLLECT FLOWER
-            // ---------------------------------
-
-            case COLLECT_FLOWER:
-
-                // Keep intake active during collection
-                RobotHub.intake.runIntake(true);
-                RobotHub.midtake.runMidtake(-0.3);
-
-                if (!follower.following()) {
-
-                    stopFeeding();
-
-                    startPath(
-                            flowerToLaunch(),
-                            AutoState.TO_SECOND_LAUNCH
-                    );
-                }
-
-                break;
-
-
-            // ---------------------------------
-            // RETURN TO LAUNCH POSITION
-            // ---------------------------------
-
-            case TO_SECOND_LAUNCH:
-
-                if (!follower.following()) {
-
-                    enableShooter();
-
-                    phaseTimer.reset();
-
-                    state = AutoState.SPINUP_SECOND;
-                }
-
-                break;
-
-
-            // ---------------------------------
-            // SECOND SHOOTER SPINUP
-            // ---------------------------------
-
-            case SPINUP_SECOND:
-
-                if (shooterReady(shooterState)) {
-
-                    startFeeding();
-
-                    state = AutoState.FEED_SECOND;
-
-                } else if (phaseTimer.seconds() >= SPINUP_TIMEOUT) {
-
-                    state = AutoState.ERROR;
-                }
-
-                break;
-
-
-            // ---------------------------------
-            // SECOND FEED
-            // ---------------------------------
-
-            case FEED_SECOND:
-
-                feedGamePieces();
-
-                if (phaseTimer.seconds() >= totalFeedTime()) {
-
-                    stopFeeding();
-                    disableShooter();
-
-                    startPath(
-                            launchToBase(),
-                            AutoState.TO_BASE
-                    );
-                }
-
-                break;
-
-
-            // ---------------------------------
-            // FINAL BASE
-            // ---------------------------------
 
             case TO_BASE:
-
                 if (!follower.following()) {
-
                     follower.stop();
-
                     disableShooter();
                     stopFeeding();
-
                     state = AutoState.FINISHED;
                 }
-
                 break;
-
-
-            // ---------------------------------
-            // FINISHED
-            // ---------------------------------
 
             case FINISHED:
-
                 follower.stop();
                 disableShooter();
                 stopFeeding();
-
                 break;
 
-
-            // ---------------------------------
-            // ERROR
-            // ---------------------------------
-
             case ERROR:
-
                 follower.stop();
-
                 disableShooter();
                 stopFeeding();
-
                 break;
         }
 
-
-        // =====================================
-        // TELEMETRY
-        // =====================================
-
-        telemetry.addLine("=== FLOWER LAUNCH AUTO ===");
-
+        telemetry.addLine("=== FIRST LAUNCH + BASE AUTO ===");
         telemetry.addData("State", state);
-
+        telemetry.addData("Auto time", "%.2f s", autoTimer.seconds());
         telemetry.addLine("--- PEDRO ---");
-
         telemetry.addData("X", "%.2f", follower.pose().x());
         telemetry.addData("Y", "%.2f", follower.pose().y());
-
-        telemetry.addData(
-                "Heading",
-                "%.2f",
-                Math.toDegrees(follower.pose().heading())
-        );
-
+        telemetry.addData("Heading", "%.2f", Math.toDegrees(follower.pose().heading()));
         telemetry.addData("Following", follower.following());
-
         telemetry.addLine("--- SHOOTER ---");
-
-        telemetry.addData(
-                "Main speed",
-                "%.2f m/s",
-                shooterState.mainSpeedMps
-        );
-
-        telemetry.addData(
-                "Junior speed",
-                "%.2f m/s",
-                shooterState.juniorSpeedMps
-        );
-
-        telemetry.addData(
-                "Main target",
-                "%.2f m/s",
-                shooterState.targetMainSpeedMps
-        );
-
-        telemetry.addData(
-                "Shooter enabled",
-                shooterState.enabled
-        );
-
-        telemetry.addData(
-                "Main power",
-                "%.3f",
-                shooterState.mainPower
-        );
-
-        telemetry.addData(
-                "Junior power",
-                "%.3f",
-                shooterState.juniorPower
-        );
-
+        telemetry.addData("Main speed", "%.2f m/s", shooterState.mainSpeedMps);
+        telemetry.addData("Junior speed", "%.2f m/s", shooterState.juniorSpeedMps);
+        telemetry.addData("Main target", "%.2f m/s", shooterState.targetMainSpeedMps);
+        telemetry.addData("Shooter enabled", shooterState.enabled);
+        telemetry.addData("Main power", "%.3f", shooterState.mainPower);
+        telemetry.addData("Junior power", "%.3f", shooterState.juniorPower);
         telemetry.addData("Phase timer", "%.2f s", phaseTimer.seconds());
-
+        telemetry.addData("Ready tolerance", "%.2f m/s", SPEED_TOLERANCE);
+        telemetry.addData("Spinup timeout", "%.1f s", SPINUP_TIMEOUT);
+        telemetry.addData("Shooter target", "%.2f m/s", SHOOTER_VELOCITY);
         telemetry.update();
     }
 

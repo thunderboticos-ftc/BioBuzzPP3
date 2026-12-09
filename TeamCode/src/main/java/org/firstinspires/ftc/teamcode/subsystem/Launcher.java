@@ -4,9 +4,11 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.core.RobotConstants;
 
 
 public class Launcher {
@@ -39,6 +41,13 @@ public class Launcher {
     // Launcher constants
     private final double launcherWheelCircumference;
     private final double encoderTicksPerRotation;
+
+
+
+
+
+
+
 
     // PIDF
     private double lastError;
@@ -80,8 +89,10 @@ public class Launcher {
     private double lastIJunior;
 
 
+    private VoltageSensor voltageSensor;
 
-    public Launcher(DcMotorEx launcherMotor, DcMotorEx launcherJuniorMotor) {
+
+    public Launcher(DcMotorEx launcherMotor, DcMotorEx launcherJuniorMotor, VoltageSensor voltageSensor) {
 
         lastTick = 0;
         timerVelocityT = new ElapsedTime();
@@ -89,6 +100,8 @@ public class Launcher {
         timerVelocityT.startTime();
         timerVelocityT.reset();
 
+
+        this.voltageSensor = voltageSensor;
 
 
         // Defines Variables and Constants Values
@@ -162,8 +175,8 @@ public class Launcher {
         // This function is for 50.52º angled launcher
         // Ignores friction and air resistance
         
-        if(objectiveDistance < 0) {
-            return new double[] {0, 0};
+        if(objectiveDistance <= 0) {
+            return new double[] {RobotConstants.staticLauncherVelocity, 0};
         }
 
         double angle = 65;
@@ -184,9 +197,9 @@ public class Launcher {
 
         double k = 0.0370 * objectiveDistance * objectiveDistance - 0.2175 * objectiveDistance + 1.2425;
 
-        double launcherVelocity = (vBase * k) * 1.01715;
+        double launcherVelocity = 0.912317 * idealVelocity + 8.173314;
 
-        return new double[] {idealVelocity, angle};
+        return new double[] {launcherVelocity, angle};
     
     }
     
@@ -356,38 +369,6 @@ public class Launcher {
         telemetry.addData("tar", targetVelocity);
     }
 
-    public void setVelocityBasedOnCam(boolean start, Cam cam) {
-
-        // Gets the target distance and needed velocity
-        cam.tau = 0.1;
-
-        double targetDistance = cam.valueFiltered / 100;
-        double neededVelocity = getLauncherNeededAngleAndVelocity(targetDistance)[0];
-        double realVelocity = neededVelocity;
-
-        // Sets the launcher to the correct amount of power
-        if(start) {
-           // setVelocityPIDFOp(realVelocity);
-        } else {
-            runLauncher(false);
-        }
-    }
-
-
-    public void setVelocityBasedOnMapx(int side, Mapx mapx, boolean start) {
-
-        // Gets the target distance and needed velocity
-        double targetDistance = mapx.getGoalDistance(side);
-        double neededVelocity = getLauncherNeededAngleAndVelocity(targetDistance)[0];
-        double realVelocity = neededVelocity;
-
-        // Sets the launcher to the correct amount of power
-        if(start) {
-            //setVelocityPIDFOp(realVelocity);
-        } else {
-            runLauncher(false);
-        }
-    }
 
 
     public void runLauncher(boolean start, double power) {

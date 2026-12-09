@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.core.RobotConstants;
 import org.firstinspires.ftc.teamcode.hardware.ControlHub;
+import org.firstinspires.ftc.teamcode.hardware.RobotHub;
 import org.firstinspires.ftc.teamcode.subsystem.Cam;
 import org.firstinspires.ftc.teamcode.subsystem.Intake;
 import org.firstinspires.ftc.teamcode.subsystem.Launcher;
@@ -28,13 +29,20 @@ public class GamepadController {
     private final ElapsedTime launchFlowTimer;
 
     private static double timeBetweenGamePieces = 0.1;
-    private static double gamePiecesWaitTime = 0.1;
+    private static double gamePiecesWaitTime = 0.2;
 
 
     
     // Movement variables
     private double movementVelocity; // 0 - 1
     private final double velocityStep; // 0 - 1
+
+
+    private double launcherVelocityFixed;
+    private final double launcherVelocityFixedStep;
+
+    public double launcherVelocity;
+
 
     private boolean isShooterActive;
     private boolean isAbsorbing;
@@ -51,21 +59,27 @@ public class GamepadController {
     private enum MovementState {
 
         ROBOT_RELATIVE,
-        ARENA_RELATIVE,
         HIVE_LOCK
 
     }
 
+    private enum FlowerState {
+        UP,
+        DOWN
+    }
 
-    // [0] -> Top
-    // [1] -> Bottom
 
-    private double[][] hivePositions = new double[][] {
-        new double[] {57.42, 87.11},
-        new double[] {57.42, 54.68}
-    };
+    public enum ShooterDynamicReference {
+        ABSOLUTE_POSITION,
+        LIMELIGHT
+    }
+
 
     public MovementState movementState = MovementState.ROBOT_RELATIVE;
+    private FlowerState flowerState = FlowerState.UP;
+
+
+    public ShooterDynamicReference shooterDynamicReference = ShooterDynamicReference.ABSOLUTE_POSITION;
 
     public GamepadController(Gamepad gamepad1, Gamepad gamepad2, Movement movement, Launcher launcher, Intake intake, Midtake midtake, Cam cam, LauncherLQR launcherLQR) {
         // Hardware map
@@ -96,6 +110,11 @@ public class GamepadController {
 
 
 
+        this.launcherVelocityFixed = 13.3;
+        this.launcherVelocityFixedStep = 0.2;
+
+        this.launcherVelocity = launcherVelocityFixed;
+
         this.launchFlowTimer = new ElapsedTime();
 
         launchFlowTimer.reset();
@@ -114,11 +133,11 @@ public class GamepadController {
         // Normalize to make the y goes up when the stick is going up
         y *= -1;
 
+        if(gamepad1.dpad_down) {
+            return;
+        }
 
-        if(movementState == MovementState.ARENA_RELATIVE) {
-            moveArenaRelative(x, y, turn, power, heading);
-
-        } else if(movementState == MovementState.HIVE_LOCK) {
+        if(movementState == MovementState.HIVE_LOCK) {
             moveHiveLock(x, y, power, heading, mapx);
 
         } else {
@@ -137,25 +156,13 @@ public class GamepadController {
         if(y) {
             // Change the states between ROBOT_RELATIVE and ARENA_RELATIVE
             if(movementState == MovementState.ROBOT_RELATIVE) {
-                movementState = MovementState.ARENA_RELATIVE;
+                movementState = MovementState.HIVE_LOCK;
 
             } else {
                 movementState = MovementState.ROBOT_RELATIVE;
 
             }
 
-        }
-
-        // If ARENA_RELATIVE and the stick is pressed, he automatically changes to hive lock
-
-        if(leftStick) {
-            if(movementState == MovementState.ARENA_RELATIVE) {
-                movementState = MovementState.HIVE_LOCK;
-            }
-        } else {
-            if(movementState == MovementState.HIVE_LOCK) {
-                movementState = MovementState.ARENA_RELATIVE;
-            }
         }
 
     }
@@ -183,9 +190,9 @@ public class GamepadController {
         double[] currentHivePosition;
 
         if(mapx.positionInches[1] > 70) {
-            currentHivePosition = hivePositions[0];
+            currentHivePosition = RobotConstants.hivePositions[0];
         } else {
-            currentHivePosition = hivePositions[1];
+            currentHivePosition = RobotConstants.hivePositions[1];
         }
 
         double distX = currentHivePosition[0] - mapx.positionInches[0];
@@ -227,7 +234,7 @@ public class GamepadController {
             return;
         
         // Verify if want a "turbo" velocity jump or a normal
-        if(gamepad1.y) {
+        if(gamepad1.dpad_down) {
             // "Turbo" velocity jump
             
             // Decreases velocity
@@ -260,9 +267,33 @@ public class GamepadController {
     }
 
 
-    public void flowerState() {
 
-        if(gamepad2.dpad_down) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+    public void flowerStateChange() {
+
+        if(gamepad2.yWasPressed()) {
+
+            if(flowerState == FlowerState.UP) {
+                flowerState = FlowerState.DOWN;
+            } else {
+                flowerState = FlowerState.UP;
+            }
+
+        }
+
+        if(flowerState == FlowerState.DOWN) {
             intake.downFlower();
         } else {
             intake.upFlower();
@@ -273,7 +304,7 @@ public class GamepadController {
 
     public void shooterActive(Telemetry telemetry) {
 
-        if(gamepad2.right_trigger > 0) {
+        if(gamepad2.right_trigger_pressed || gamepad2.left_trigger_pressed) {
 
             //launcher.setVelocityPIDFOp(RobotConstants.staticLauncherVelocity, telemetry);
 
@@ -292,7 +323,7 @@ public class GamepadController {
 
     public void eject() {
 
-        isEjecting = gamepad2.b || gamepad1.x;
+        isEjecting = gamepad2.b;
 
         if(isAbsorbing || isLaunching)
             return;
@@ -347,5 +378,87 @@ public class GamepadController {
 
     }
 
+
+
+    public void updateShooterReference(Mapx mapx, Telemetry telemetry) {
+
+
+        if(gamepad2.left_trigger_pressed) {
+            this.launcherVelocity = this.launcherVelocityFixed;
+
+        } else if(gamepad2.right_trigger_pressed) {
+
+            if (shooterDynamicReference == ShooterDynamicReference.LIMELIGHT) {
+                // Limelight
+
+                this.launcherVelocity = launcher.getLauncherNeededAngleAndVelocity(Math.abs(cam.getTargetDistance()))[0];
+
+
+            } else {
+                // Absolute Position
+
+                double distance = mapx.getHiveDistance();
+
+                this.launcherVelocity = launcher.getLauncherNeededAngleAndVelocity(distance)[0];
+
+            }
+        }
+
+
+        RobotHub.launcherLQR.setTargetSpeed(
+                RobotHub.launcherLQR.getMainRealSpeed(
+                        this.launcherVelocity
+                )
+        );
+
+    }
+
+
+    public void changeShooterReference() {
+
+        if(gamepad1.xWasPressed()) {
+
+            if(shooterDynamicReference == ShooterDynamicReference.LIMELIGHT) {
+                shooterDynamicReference = ShooterDynamicReference.ABSOLUTE_POSITION;
+            } else {
+                shooterDynamicReference = ShooterDynamicReference.LIMELIGHT;
+            }
+
+        }
+
+    }
+
+    public void changeFixedVelocity() {
+
+        // Get the current state of the bumpers
+        boolean leftBumper = gamepad2.left_bumper;
+        boolean rightBumper = gamepad2.right_bumper;
+
+        // Do nothing if both bumpers being pressed
+        if(leftBumper && rightBumper)
+            return;
+
+
+        // Normal velocity jump
+
+        // Decreases velocity
+        if(gamepad2.leftBumperWasPressed() && launcherVelocityFixed - launcherVelocityFixedStep >= 10) {
+            launcherVelocityFixed -= launcherVelocityFixedStep;
+        }
+
+        // Increases velocity
+        if(gamepad2.rightBumperWasPressed() && launcherVelocityFixed + launcherVelocityFixedStep <= 17.6) {
+            launcherVelocityFixed += launcherVelocityFixedStep;
+        }
+    }
+
+
+    public void autoPark(Mapx mapx) {
+
+        boolean dpad = gamepad1.dpad_down;
+
+        mapx.goToGoal(new double[] {4.83, 116.5}, 0, false, dpad);
+
+    }
 
 }
